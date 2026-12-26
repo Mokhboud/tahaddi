@@ -18,20 +18,17 @@ const EXAM_NAMES = [['🦁', 'الأسد', 0], ['🐘', 'الفيل', 0], ['🐬
   ['🚲', 'الدرّاجة', 1], ['🏰', 'القلعة', 1], ['🗼', 'المنارة', 1], ['🏝️', 'الجزيرة', 1], ['🌲', 'الغابة', 1], ['🌴', 'الواحة', 1]];
 const KIND_LABEL = { fard: 'فرض', term: 'اختبار الفصل', year: 'مراجعة السنة' };
 const PRAISE = [['right_1', '🎉 أحسنت!'], ['right_2', '🌟 رائع!'], ['right_3', '👏 ممتاز!'], ['right_4', '💯 إجابة صحيحة!'], ['right_5', '🚀 أنت بطل!']];
-const CHEER = [['wrong_1', '💪 لا بأس!'], ['wrong_2', '🙂 حاول مرة أخرى!'], ['wrong_3', '🌱 نتعلّم من أخطائنا!']];
+const CHEER = [['wrong_1', '💪 لا بأس!'], ['wrong_2', '🙂 انتبه إلى الشرح!'], ['wrong_3', '🌱 نتعلّم من أخطائنا!']];
 const ENCOURAGE = ['اختر الإجابة الصحيحة', 'أنت قادر! 💪', 'ركّز جيّدًا 👀', 'فكّر قليلًا ثمّ اختر 🤔'];
 const LEVEL_NAMES = { 0: 'التحضيري', 1: 'السنة الأولى', 2: 'السنة الثانية', 3: 'السنة الثالثة', 4: 'السنة الرابعة', 5: 'السنة الخامسة' };
-const SOUNDS = new Set(['pre_color', 'pre_count', 'pre_listen_1', 'pre_listen_2', 'pre_listen_3', 'pre_listen_4', 'pre_listen_5', 'pre_listen_6', 'pre_listen_7',
-  'pre_listen_8', 'pre_match', 'pre_odd', 'pre_order', 'pre_shape', 'pre_sound', 'result_full', 'result_good', 'result_ok', 'result_try',
-  'right_1', 'right_2', 'right_3', 'right_4', 'right_5', 'start', 'subjects', 'welcome', 'wrong_1', 'wrong_2', 'wrong_3']);
-
 // ---------------- storage on this device (never throws: private windows can refuse it) ----------------
 const store = {
   get(k, d) { try { const v = localStorage.getItem('rk_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('rk_' + k, JSON.stringify(v)); } catch (e) { /* full or blocked: the app still works */ } },
 };
 const S = { pupils: store.get('pupils', []), pupil: null, grade: store.get('grade', 1), subject: null, term: null, tab: 'all',
-  sound: store.get('sound', true), tashkeel: store.get('tashkeel', true), contrast: store.get('contrast', false), banks: {}, words: null };
+  sound: store.get('sound', true), tashkeel: store.get('tashkeel', true), contrast: store.get('contrast', false), size: store.get('size', 1.15), banks: {}, words: null, pendingReload: false };
+const applySize = () => document.documentElement.style.setProperty('--k', S.size);
 
 // ---------------- diacritics (tashkeel.py) and maths left to right (curriculum.ltr_math) ----------------
 const WORD = /[ء-يً-ْٰ]+/g, VOWELS = /[ً-ِْ]/, MARKS = /[ً-ْٰـ]/g, AR = 'ء-ي';
@@ -89,7 +86,7 @@ function page(...kids) { const a = app(); a.replaceChildren(...kids); window.scr
 // ---------------- sound ----------------
 const audio = {};
 function say(key) {
-  if (!S.sound || !SOUNDS.has(key)) return;
+  if (!S.sound || !key || !/^[a-z0-9_]+$/.test(key)) return;
   try { Object.values(audio).forEach(a => a.pause()); const a = audio[key] || (audio[key] = new Audio(`sounds/${key}.mp3`)); a.currentTime = 0; a.play().catch(() => {}); } catch (e) { /* no sound on this device */ }
 }
 
@@ -132,6 +129,9 @@ function settings() {
       box('🔊 الصوت', 'sound'),
       box('✏️ تشكيل الكلمات (الحركات)', 'tashkeel'),
       box('🌓 تباين عالٍ', 'contrast', () => document.body.classList.toggle('contrast', S.contrast)),
+      T('div', { class: 'step' }, '🔠 حجم الحروف'),
+      h('div', { class: 'row' }, [[1, 'عادي'], [1.15, 'كبير'], [1.3, 'كبير جدًّا']].map(([k, n]) => pill(n, '#3B82F6', () => { S.size = k; store.set('size', k); applySize(); sh.remove(); settings(); }, S.size === k))),
+      h('p', {}),
       S.pupil ? pill('👋 تلميذ آخر', '#14B8A6', () => { sh.remove(); S.pupil = null; pupilsPage(); }) : null, ' ',
       pill('✔ تمّ', '#22C55E', () => { sh.remove(); rerender(); }, true)));
   document.body.append(sh);
@@ -158,7 +158,7 @@ function pupilsPage() {
     S.pupils.length ? h('p', { class: 'center' }, pill('🗑 حذف تلميذ', '#94A3B8', removePupil)) : null,
     T('p', { class: 'privacy' }, '🔒 الأسماء والنتائج محفوظة على هذا الجهاز فقط، ولا تُرسَل إلى أيّ مكان.'));
 }
-function pick(p) { S.pupil = p; if (p) { S.grade = p.grade; } say('welcome'); homePage(); }
+function pick(p) { S.pupil = p; if (p) { S.grade = p.grade; } say('subjects'); homePage(); }
 function newPupil() {
   let avatar = ANIMALS[S.pupils.length % ANIMALS.length], grade = S.grade;
   const name = h('input', { class: 'name', placeholder: 'الاسم', maxlength: 20 });
@@ -274,7 +274,7 @@ function runQuiz(o) {
 function drawQuiz() {
   const q = Q.qs[Q.i]; Q.answered = false; Q.hint = false; clearTimeout(Q.timer);
   const kind = q.type || 'choice', pct = Math.round(100 * Q.done / Math.max(1, Q.total));
-  const top = h('div', { class: 'qtop' }, h('button', { class: 'x', title: 'ترك الاختبار', on: { click: () => { if (confirm(plain(vowel('هل تريد ترك الاختبار؟')))) { clearTimeout(Q.timer); Q = null; pathPage(); } } } }, '✕'),
+  const top = h('div', { class: 'qtop' }, h('button', { class: 'x', title: 'ترك الاختبار', on: { click: () => { if (confirm(plain(vowel('هل تريد ترك الاختبار؟')))) { clearTimeout(Q.timer); Q = null; if (S.pendingReload) updated(); else pathPage(); } } } }, '✕'),
     h('span', { style: { color: '#E11D48' } }, '❤️'.repeat(Q.hearts) + '🤍'.repeat(3 - Q.hearts)), h('span', { class: 'sp' }),
     h('span', { style: { color: '#EA580C' } }, `🔥 ${Q.streak}`), h('span', { style: { color: '#D97706' } }, `⭐ ${Q.xp}`));
   const info = h('div', { class: 'qinfo' }, T('span', {}, q.check ? '🔍 سؤال مشابه للتأكّد من الفهم' : `السؤال ${Q.done + 1} / ${Q.total}`), h('span', {}, pct + '%'));
@@ -391,6 +391,7 @@ function next() {
 
 // ---------------- 5. the result ----------------
 function resultPage() {
+  if (S.pendingReload) setTimeout(updated, 8000);  // the child sees the result first
   rerender = () => {};
   let got = 0, mx = 0; Q.orig.forEach((q, i) => { const m = +q.marks || 1; mx += m; if (Q.res[i]) got += m; });
   const pct = mx ? got / mx * 100 : 0, st = starsFor(pct), o = Q;
@@ -440,19 +441,20 @@ function toast(text, action, label) {
 }
 
 async function boot() {
-  document.body.classList.toggle('contrast', S.contrast);
+  document.body.classList.toggle('contrast', S.contrast); applySize();
   try { OWL = await (await fetch('img/owl.svg')).text(); } catch (e) { OWL = '🦉'; }
   try { S.words = await (await fetch('data/tashkeel.json')).json(); } catch (e) { S.words = {}; }
   pupilsPage();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const had = !!navigator.serviceWorker.controller;  // the first install also changes the controller: no reload then
     navigator.serviceWorker.register('service-worker.js').then(reg => {
-      reg.addEventListener('updatefound', () => {
-        const w = reg.installing; if (!w) return;
-        w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('🆕 نسخة جديدة من التطبيق جاهزة', () => w.postMessage('skipWaiting'), 'تحديث الآن'); });
-      });
+      const check = () => reg.update().catch(() => {});  // offline: nothing happens
+      setInterval(check, 30 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
     }).catch(() => {});
-    let reloaded = false; const had = !!navigator.serviceWorker.controller;  // the first install also changes the controller: no reload then
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { if (Q) S.pendingReload = true; else updated(); } });
   }
+  try { if (sessionStorage.getItem('rk_updated')) { sessionStorage.removeItem('rk_updated'); toast('✅ تمّ تحديث التطبيق إلى آخر نسخة'); } } catch (e) { /* ignore */ }
 }
+function updated() { try { sessionStorage.setItem('rk_updated', '1'); } catch (e) { /* ignore */ } location.reload(); }
 boot();
