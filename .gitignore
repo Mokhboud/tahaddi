@@ -1,1 +1,9 @@
 .publish_state.json
+# working files (audits, lists, documents) never go to the public site
+*.xlsx
+*.xls
+*.csv
+*.docx
+*.doc
+*.pdf
+~$*
