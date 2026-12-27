@@ -134,7 +134,7 @@ function settings() {
       h('div', { class: 'row' }, [[1, 'عادي'], [1.15, 'كبير'], [1.3, 'كبير جدًّا']].map(([k, n]) => pill(n, '#3B82F6', () => { S.size = k; store.set('size', k); applySize(); sh.remove(); settings(); }, S.size === k))),
       h('p', {}),
       S.pupil ? pill('👋 تلميذ آخر', '#14B8A6', () => { sh.remove(); S.pupil = null; pupilsPage(); }) : null, ' ',
-      pill('✔ تمّ', '#22C55E', () => { sh.remove(); rerender(); }, true)));
+      pill('✔ تمّ', '#22C55E', () => { sh.remove(); rerender(); }, true), offlineLine()));
   document.body.append(sh);
 }
 
@@ -157,7 +157,7 @@ function pupilsPage() {
   page(header(null), brand(), owlRow(S.pupils.length ? 'مرحبًا! من سيتعلّم اليوم؟ 👋' : 'مرحبًا! أضف اسمك لنبدأ 👋', 'normal'),
     T('div', { class: 'step' }, '👤 اختر اسمك'), h('div', { class: 'grid' }, cards),
     S.pupils.length ? h('p', { class: 'center' }, pill('🗑 حذف تلميذ', '#94A3B8', removePupil)) : null,
-    T('p', { class: 'privacy' }, '🔒 الأسماء والنتائج محفوظة على هذا الجهاز فقط، ولا تُرسَل إلى أيّ مكان.'));
+    T('p', { class: 'privacy' }, '🔒 الأسماء والنتائج محفوظة على هذا الجهاز فقط، ولا تُرسَل إلى أيّ مكان.'), offlineLine());
 }
 function pick(p) { S.pupil = p; if (p) { S.grade = p.grade; } say('subjects'); homePage(); }
 function newPupil() {
@@ -452,7 +452,10 @@ async function boot() {
     const check = () => checkUpdate(false);
     setTimeout(check, 3000); setInterval(check, 2 * 60 * 1000);
     document.addEventListener('visibilitychange', check); window.addEventListener('online', check);
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { if (Q) S.pendingReload = true; else updated(); } });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { if (Q) S.pendingReload = true; else updated(); } else offlineCheck(false); });
+    navigator.serviceWorker.ready.then(() => offlineCheck(true));
+    const watch = setInterval(() => { if (OFF && OFF.ready) clearInterval(watch); else offlineCheck(false); }, 3000);
+    window.addEventListener('online', () => { if (!OFF || !OFF.ready) offlineCheck(true); });
   }
   try { if (sessionStorage.getItem('rk_updated')) { sessionStorage.removeItem('rk_updated'); toast('✅ تمّ تحديث التطبيق إلى آخر نسخة'); } } catch (e) { /* ignore */ }
 }
@@ -473,11 +476,27 @@ async function checkUpdate(manual) {
     } else if (manual) toast('✅ لديك آخر نسخة من التطبيق');
   } catch (e) { S.updating = false; if (manual) toast('📴 تعذّر الاتصال بالخادم: جرّب لاحقًا'); }
 }
-function swVersion() {  // the version the app runs now (asked to the service worker)
+function swAsk(msg, wait = 5000) {  // a question to the service worker (null when there is none yet)
   return new Promise(res => {
-    const c = navigator.serviceWorker.controller; if (!c) return res(null);
-    const ch = new MessageChannel(); ch.port1.onmessage = e => res(e.data && e.data.version); c.postMessage('version', [ch.port2]); setTimeout(() => res(null), 3000);
+    const c = navigator.serviceWorker && navigator.serviceWorker.controller; if (!c) return res(null);
+    const ch = new MessageChannel(); ch.port1.onmessage = e => res(e.data); c.postMessage(msg, [ch.port2]); setTimeout(() => res(null), wait);
   });
+}
+const swVersion = () => swAsk('version').then(r => r && r.version);  // the version the app runs now
+
+// ---------------- ready without internet ----------------
+let OFF = null;  // {done, total, ready}: how many of the app's files are saved on this device
+window.offlineState = () => OFF;
+function offlineText() {
+  if (!OFF) return show('⏳ يُحفَظ التطبيق للعمل بدون إنترنت…');
+  if (OFF.ready) return show('✅ جاهز للعمل بدون إنترنت');
+  return show(`⏳ يُحفَظ للعمل بدون إنترنت: ${Math.round(100 * OFF.done / OFF.total)}%` + (navigator.onLine ? '' : ' (اتّصل بالإنترنت لإكماله)'));
+}
+const offlineLine = () => h('p', { class: 'privacy offline' }, offlineText());
+async function offlineCheck(fillMissing) {  // fillMissing: fetch what is not saved yet (a connection lost during the first download)
+  const st = await swAsk(fillMissing && navigator.onLine ? 'fill' : 'status', fillMissing ? 180000 : 5000);
+  if (st) { OFF = st; document.querySelectorAll('.offline').forEach(e => { e.textContent = offlineText(); }); }
+  return st;
 }
 function updated() { try { sessionStorage.setItem('rk_updated', '1'); } catch (e) { /* ignore */ } location.reload(); }
 boot();
