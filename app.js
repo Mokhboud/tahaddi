@@ -117,6 +117,7 @@ function header(back) {
   const who = S.pupil ? `${S.pupil.avatar} ${S.pupil.name}  ⭐ ${totalStars()}` : '👤 ضيف';
   return h('div', { class: 'head' }, right, T('span', { class: 'chip' }, who), h('span', { class: 'grow' }),
     pill(S.sound ? '🔊' : '🔇', '#3B82F6', () => { S.sound = !S.sound; store.set('sound', S.sound); rerender(); }),
+    h('button', { class: 'pill upd' + (S.updating ? ' busy' : ''), title: 'تحديث التطبيق', style: { '--c': '#22C55E', '--cd': '#15803D' }, on: { click: () => checkUpdate(true) } }, '🔄'),
     pill('⚙', '#8B5CF6', settings));
 }
 let rerender = () => pupilsPage();
@@ -448,21 +449,29 @@ async function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const had = !!navigator.serviceWorker.controller;  // the first install also changes the controller: no reload then
     navigator.serviceWorker.register('service-worker.js').catch(() => {});
-    // a new version on GitHub is seen within 2 minutes: data/version.json is read fresh each time (the server keeps the other files
-    // up to 10 minutes), and the new version is installed from its own address, so no old copy can stand in the way
-    const check = async () => {
-      if (S.updating || !navigator.onLine || document.visibilityState !== 'visible') return;
-      try {
-        const live = (await (await fetch(`data/version.json?t=${Date.now()}`, { cache: 'no-store' })).json()).v;
-        const cur = await swVersion();
-        if (live && cur && live !== cur) { S.updating = true; toast('⏳ يتمّ تحديث التطبيق…'); await navigator.serviceWorker.register(`service-worker.js?v=${live}`); }
-      } catch (e) { S.updating = false; }  // offline or the server did not answer: next time
-    };
+    const check = () => checkUpdate(false);
     setTimeout(check, 3000); setInterval(check, 2 * 60 * 1000);
     document.addEventListener('visibilitychange', check); window.addEventListener('online', check);
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { if (Q) S.pendingReload = true; else updated(); } });
   }
   try { if (sessionStorage.getItem('rk_updated')) { sessionStorage.removeItem('rk_updated'); toast('✅ تمّ تحديث التطبيق إلى آخر نسخة'); } } catch (e) { /* ignore */ }
+}
+// a new version on GitHub is seen within 2 minutes (or at once with 🔄): data/version.json is read fresh each time (the server keeps
+// the other files up to 10 minutes), and the new version is installed from its own address, so no old copy can stand in the way
+async function checkUpdate(manual) {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') { if (manual) toast('التحديث يعمل من رابط التطبيق على الإنترنت'); return; }
+  if (S.updating) { if (manual) toast('⏳ يتمّ تحديث التطبيق…'); return; }
+  if (!navigator.onLine) { if (manual) toast('📴 لا يوجد اتصال بالإنترنت: جرّب لاحقًا'); return; }
+  if (!manual && document.visibilityState !== 'visible') return;
+  if (manual) toast('🔄 البحث عن تحديث…');
+  try {
+    const live = (await (await fetch(`data/version.json?t=${Date.now()}`, { cache: 'no-store' })).json()).v;
+    const cur = await swVersion();
+    if (live && cur && live !== cur) {
+      S.updating = true; document.querySelectorAll('.upd').forEach(b => b.classList.add('busy'));
+      toast('⏳ يتمّ تحديث التطبيق…'); await navigator.serviceWorker.register(`service-worker.js?v=${live}`);
+    } else if (manual) toast('✅ لديك آخر نسخة من التطبيق');
+  } catch (e) { S.updating = false; if (manual) toast('📴 تعذّر الاتصال بالخادم: جرّب لاحقًا'); }
 }
 function swVersion() {  // the version the app runs now (asked to the service worker)
   return new Promise(res => {

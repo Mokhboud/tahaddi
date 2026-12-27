@@ -25,8 +25,10 @@ button { font-family: inherit; cursor: pointer; }
 .hidden { display: none !important; }
 
 /* header */
-.head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.head .grow { flex: 1; }
+.head { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; margin-bottom: 10px; }
+.head .grow { flex: 1; min-width: 0; }
+.head .pill { flex: none; }
+.head .chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill {
   border: 2px solid var(--c, #3B82F6); border-bottom-width: 5px; background: #fff; color: var(--cd, #1D4ED8);
   border-radius: 18px; padding: 4px 14px; font-weight: 700; font-size: calc(15px * var(--k, 1.15)); min-height: 42px; white-space: nowrap;
@@ -148,3 +150,10 @@ input.name { width: 100%; font: inherit; font-size: calc(20px * var(--k, 1.15));
   .pill { padding: 2px 10px; font-size: calc(14px * var(--k, 1.15)); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.pill.upd { position: relative; }
+.pill.upd.busy::after { content: ''; position: absolute; top: 3px; left: 3px; width: 11px; height: 11px; border-radius: 50%; background: #EF4444; border: 2px solid #fff; }
+@media (max-width: 440px) {
+  .head { gap: 5px; }
+  .head .pill { padding: 2px 8px; min-height: 40px; }
+  .head .chip { padding: 2px 8px; }
+}
