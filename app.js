@@ -447,14 +447,28 @@ async function boot() {
   pupilsPage();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const had = !!navigator.serviceWorker.controller;  // the first install also changes the controller: no reload then
-    navigator.serviceWorker.register('service-worker.js').then(reg => {
-      const check = () => reg.update().catch(() => {});  // offline: nothing happens
-      setInterval(check, 30 * 60 * 1000);
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
-    }).catch(() => {});
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+    // a new version on GitHub is seen within 2 minutes: data/version.json is read fresh each time (the server keeps the other files
+    // up to 10 minutes), and the new version is installed from its own address, so no old copy can stand in the way
+    const check = async () => {
+      if (S.updating || !navigator.onLine || document.visibilityState !== 'visible') return;
+      try {
+        const live = (await (await fetch(`data/version.json?t=${Date.now()}`, { cache: 'no-store' })).json()).v;
+        const cur = await swVersion();
+        if (live && cur && live !== cur) { S.updating = true; toast('⏳ يتمّ تحديث التطبيق…'); await navigator.serviceWorker.register(`service-worker.js?v=${live}`); }
+      } catch (e) { S.updating = false; }  // offline or the server did not answer: next time
+    };
+    setTimeout(check, 3000); setInterval(check, 2 * 60 * 1000);
+    document.addEventListener('visibilitychange', check); window.addEventListener('online', check);
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { if (Q) S.pendingReload = true; else updated(); } });
   }
   try { if (sessionStorage.getItem('rk_updated')) { sessionStorage.removeItem('rk_updated'); toast('✅ تمّ تحديث التطبيق إلى آخر نسخة'); } } catch (e) { /* ignore */ }
+}
+function swVersion() {  // the version the app runs now (asked to the service worker)
+  return new Promise(res => {
+    const c = navigator.serviceWorker.controller; if (!c) return res(null);
+    const ch = new MessageChannel(); ch.port1.onmessage = e => res(e.data && e.data.version); c.postMessage('version', [ch.port2]); setTimeout(() => res(null), 3000);
+  });
 }
 function updated() { try { sessionStorage.setItem('rk_updated', '1'); } catch (e) { /* ignore */ } location.reload(); }
 boot();
